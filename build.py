@@ -180,6 +180,9 @@ details.tr{margin:14px 0;background:#1a1a1a;border-radius:12px;padding:10px 14px
 @media(max-width:600px){header.top .wrap{gap:10px}.search{min-width:0}.live{display:none}.brand .n{font-size:14px;max-width:150px;overflow:hidden;text-overflow:ellipsis}.hero .cap h2{font-size:17px}.wrap{padding:0 12px}.subbtn{display:none}.brand span.n{font-size:15px}.grid{grid-template-columns:1fr;gap:22px}.card .th{border-radius:0;margin-inline:-12px}}
 """
 
+GA = ('<script async src="https://www.googletagmanager.com/gtag/js?id=G-JZVWKSFZ3D"></script>'
+      '<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag("js",new Date());gtag("config","G-JZVWKSFZ3D");</script>')
+
 def head(title, desc, path, extra_ld=None, image=None, og_type="website", noindex=False):
     url = SITE_URL + path
     on = lambda p: "on" if p == path else ""
@@ -190,6 +193,7 @@ def head(title, desc, path, extra_ld=None, image=None, og_type="website", noinde
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+{GA}
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
