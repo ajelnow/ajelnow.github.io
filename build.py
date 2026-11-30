@@ -363,6 +363,7 @@ def main():
     ns.append("</urlset>")
     write("news-sitemap.xml", "\n".join(ns))
     write(INDEXNOW_KEY + ".txt", INDEXNOW_KEY)
+    write("googleb81b6abc967919ee.html", "google-site-verification: googleb81b6abc967919ee.html")
     open(os.path.join(ROOT, "indexnow-urls.txt"), "w").write("\n".join(f"{SITE_URL}/v/{v['id']}.html" for v in VIDEOS if v["id"] not in OLD_IDS))
     write("search.js", "var D=" + json.dumps([[v["id"], v["title"]] for v in VIDEOS], ensure_ascii=False) + ";(function(){var q=document.getElementById('q'),r=document.getElementById('sres');if(!q)return;q.addEventListener('input',function(){var t=q.value.trim();if(t.length<2){r.style.display='none';return}var o=D.filter(function(x){return x[1].indexOf(t)>-1}).slice(0,8);r.innerHTML=o.map(function(x){return '<a href=\\'/v/'+x[0]+'.html\\'>'+x[1].replace(/</g,'&lt;')+'</a>'}).join('')||'<a>لا نتائج</a>';r.style.display='block'});document.addEventListener('click',function(e){if(!r.contains(e.target)&&e.target!==q)r.style.display='none'})})();")
     bots = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "Claude-SearchBot", "anthropic-ai", "PerplexityBot", "Perplexity-User", "Google-Extended", "Googlebot", "Googlebot-News", "Googlebot-Image", "Googlebot-Video", "Bingbot", "Applebot", "Applebot-Extended", "CCBot", "Amazonbot", "Meta-ExternalAgent", "DuckAssistBot", "YouBot", "cohere-ai"]
