@@ -246,7 +246,7 @@ def video_ld(v):
     d = snippet(v["description"], 5000) or v["title"]
     return {"@context": "https://schema.org", "@type": "VideoObject", "name": v["title"], "description": d,
             "thumbnailUrl": [thumb(v["id"], "maxresdefault"), thumb(v["id"])], "uploadDate": v["published"],
-            "embedUrl": f"https://www.youtube.com/embed/{v['id']}", "contentUrl": f"https://www.youtube.com/watch?v={v['id']}",
+            "embedUrl": f"https://www.youtube.com/embed/{v['id']}",
             "inLanguage": "ar", "url": f"{SITE_URL}/v/{v['id']}.html",
             "publisher": {"@type": "Organization", "name": CHANNEL_NAME, "url": CHANNEL_URL}}
 
@@ -265,6 +265,7 @@ def article_text(v):
     return "\n".join(ARTS.get(v["id"], []))
 
 ARTS = None
+OFFICIAL = [(r'USGS|المسح الجيولوجي الأمريكي', 'https://earthquake.usgs.gov/', 'هيئة المسح الجيولوجي الأمريكي USGS'), (r'EMSC|المركز الأوروبي المتوسطي', 'https://www.emsc-csem.org/', 'المركز الأوروبي المتوسطي لعلوم الزلازل EMSC'), (r'WMO|المنظمة العالمية للأرصاد', 'https://wmo.int/', 'المنظمة العالمية للأرصاد WMO')]
 
 def news_ld(v):
     u = f"{SITE_URL}/v/{v['id']}.html"
@@ -340,7 +341,8 @@ def main():
         p += "<nav class='meta' aria-label='breadcrumb'><a href='/'>الرئيسية</a> › <a href='/archive/'>الأرشيف</a></nav>"
         p += "<article class='desc'><h2>ملخص الخبر</h2>" + "".join(f"<p>{esc(x)}</p>" for x in summ.split("\n"))
         if tr: p += "<details class='tr'><summary>نص الفيديو (تفريغ آلي من ترجمة يوتيوب، قد يحتوي على أخطاء في الأرقام والأسماء، ويُرجع إلى الفيديو للتأكد)</summary>" + "".join(f"<p>{esc(x)}</p>" for x in tr.split("\n")) + "</details>"
-        p += f"<h2>المصادر</h2><ul><li><a href='https://www.youtube.com/watch?v={v['id']}' rel='noopener'>الفيديو الأصلي على يوتيوب</a></li><li><a href='{CHANNEL_URL}' rel='noopener'>قناة {esc(CHANNEL_NAME)}</a></li></ul><p class='meta'>نُشر {ar_when(v['published'])}. <a href='/about.html'>عن الموقع</a> · <a href='/editorial-policy.html'>سياسة التحرير</a> · <a href='/corrections.html'>التصحيحات</a></p></article></div>"
+        off = "".join(f"<li><a href='{u}' rel='noopener nofollow'>{n}</a> (مرجع عام ذُكر في الفيديو)</li>" for pat, u, n in OFFICIAL if re.search(pat, v['title'] + ' ' + v['description']))
+        p += f"<h2>المصادر</h2><ul>{off}<li><a href='https://www.youtube.com/watch?v={v['id']}' rel='noopener'>الفيديو الأصلي على يوتيوب</a></li><li><a href='{CHANNEL_URL}' rel='noopener'>قناة {esc(CHANNEL_NAME)}</a></li></ul><p class='meta'>نُشر {ar_when(v['published'])}. <a href='/about.html'>عن الموقع</a> · <a href='/editorial-policy.html'>سياسة التحرير</a> · <a href='/corrections.html'>التصحيحات</a></p></article></div>"
         p += "<aside class='side'><h2 style='margin-top:0'>فيديوهات أخرى</h2>" + "".join(f"<a class='mini' href='/v/{x['id']}.html'><img src='{thumb(x['id'], 'mqdefault')}' alt='{esc(x['title'])}' loading='lazy' width='320' height='180'><div><h3>{esc(x['title'])}</h3><div class='meta'>{ar_date(x['published'])}</div></div></a>" for x in rel) + "</aside></div>"
         write(f"v/{v['id']}.html", p + foot())
 
@@ -382,9 +384,9 @@ def main():
         sm.append(f"<url><loc>{SITE_URL}/v/{v['id']}.html</loc><lastmod>{esc(v['updated'])}</lastmod><video:video><video:thumbnail_loc>{thumb(v['id'],'maxresdefault')}</video:thumbnail_loc><video:title>{esc(v['title'])}</video:title><video:description>{esc(snippet(v['description'],2000) or v['title'])}</video:description><video:player_loc>https://www.youtube.com/embed/{v['id']}</video:player_loc><video:publication_date>{esc(v['published'])}</video:publication_date></video:video></url>")
     sm.append("</urlset>")
     write("sitemap.xml", "\n".join(sm))
-    recent = [v for v in VIDEOS if (dt.datetime.utcnow() - dt.datetime.strptime(v["published"][:19], "%Y-%m-%dT%H:%M:%S")).total_seconds() < 172800] or VIDEOS[:1]
+    recent = [v for v in VIDEOS if (dt.datetime.utcnow() - dt.datetime.strptime(v["published"][:19], "%Y-%m-%dT%H:%M:%S")).total_seconds() < 172800]
     ns = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">']
-    for v in recent[:1000]:
+    for v in recent[:1000]:  # only items published within the last 48h
         ns.append(f"<url><loc>{SITE_URL}/v/{v['id']}.html</loc><news:news><news:publication><news:name>{esc(SITE_NAME)}</news:name><news:language>ar</news:language></news:publication><news:publication_date>{esc(v['published'])}</news:publication_date><news:title>{esc(v['title'])}</news:title></news:news></url>")
     ns.append("</urlset>")
     def page(path, title, body, ld=None):
@@ -395,7 +397,7 @@ def main():
     page("corrections.html", "التصحيحات", f"<p>إذا لاحظت خطأ في ملخص أو نص أي صفحة، يمكنك إبلاغنا عبر <a href='{CHANNEL_URL}' rel='noopener'>قناة {esc(CHANNEL_NAME)}</a> على يوتيوب بالتعليق على الفيديو المعني.</p><p>سيُسجَّل هنا أي تصحيح يُعتمد مع تاريخه.</p><p>لا توجد تصحيحات مسجلة حتى الآن.</p>")
     vs = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">']
     for v in VIDEOS:
-        vs.append(f"<url><loc>{SITE_URL}/v/{v['id']}.html</loc><video:video><video:thumbnail_loc>{thumb(v['id'],'maxresdefault')}</video:thumbnail_loc><video:title>{esc(v['title'])}</video:title><video:description>{esc(snippet(v['description'],2000) or v['title'])}</video:description><video:content_loc>https://www.youtube.com/watch?v={v['id']}</video:content_loc><video:player_loc>https://www.youtube.com/embed/{v['id']}</video:player_loc><video:publication_date>{esc(v['published'])}</video:publication_date></video:video></url>")
+        vs.append(f"<url><loc>{SITE_URL}/v/{v['id']}.html</loc><video:video><video:thumbnail_loc>{thumb(v['id'],'maxresdefault')}</video:thumbnail_loc><video:title>{esc(v['title'])}</video:title><video:description>{esc(snippet(v['description'],2000) or v['title'])}</video:description><video:player_loc>https://www.youtube.com/embed/{v['id']}</video:player_loc><video:publication_date>{esc(v['published'])}</video:publication_date></video:video></url>")
     vs.append("</urlset>")
     write("video-sitemap.xml", "\n".join(vs))
     write("news-sitemap.xml", "\n".join(ns))
@@ -412,7 +414,7 @@ def main():
     write("llms.txt", "\n".join(ll) + "\n")
     lf = [f"# {SITE_NAME} - النص الكامل", ""]
     for v in VIDEOS:
-        lf += [f"## {v['title']}", f"التاريخ: {ar_date(v['published'])}", f"الرابط: {SITE_URL}/v/{v['id']}.html", f"فيديو يوتيوب: https://www.youtube.com/watch?v={v['id']}", "", re.sub(r"https?://\S+", "", v['description'] or v['title']).strip(), ""]
+        lf += [f"## {v['title']}", f"التاريخ: {ar_date(v['published'])}", f"الرابط: {SITE_URL}/v/{v['id']}.html", f"فيديو يوتيوب: https://www.youtube.com/watch?v={v['id']}", "", "ملخص: " + (clean_text(v['description']) or v['title']), "", ("نص الفيديو (تفريغ آلي من ترجمة يوتيوب، قد يحتوي على أخطاء): " + article_text(v)) if article_text(v) else "", ""]
     write("llms-full.txt", "\n".join(lf))
     write(".nojekyll", "")
     # rss of latest
