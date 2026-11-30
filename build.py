@@ -225,9 +225,31 @@ def video_ld(v):
             "inLanguage": "ar", "url": f"{SITE_URL}/v/{v['id']}.html",
             "publisher": {"@type": "Organization", "name": CHANNEL_NAME, "url": CHANNEL_URL}}
 
+ORG = {"@type": "NewsMediaOrganization", "name": SITE_NAME, "url": SITE_URL + "/", "sameAs": [CHANNEL_URL], "inLanguage": "ar"}
+PERSON = {"@type": "Person", "name": "فادي فكري", "url": CHANNEL_URL}
+INDEXNOW_KEY = "8c1f5e2a7d4b49c3a6e90b1d2f3a4c5e"
+
+def article_text(v):
+    p = os.path.join(ROOT, "data", "articles", v["id"] + ".txt")
+    if os.path.exists(p): return open(p, encoding="utf-8").read().strip()
+    return ""
+
+def news_ld(v):
+    u = f"{SITE_URL}/v/{v['id']}.html"
+    return [{"@context": "https://schema.org", "@type": "NewsArticle", "headline": v["title"][:110], "description": snippet(v["description"], 300) or v["title"],
+             "image": [thumb(v["id"], "maxresdefault")], "datePublished": v["published"], "dateModified": v.get("updated") or v["published"],
+             "author": PERSON, "publisher": ORG, "inLanguage": "ar", "mainEntityOfPage": u, "url": u,
+             "articleBody": (article_text(v) or v["description"] or v["title"])[:5000]},
+            {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+             {"@type": "ListItem", "position": 1, "name": SITE_NAME, "item": SITE_URL + "/"},
+             {"@type": "ListItem", "position": 2, "name": "الأرشيف", "item": SITE_URL + "/archive/"},
+             {"@type": "ListItem", "position": 3, "name": v["title"], "item": u}]}]
+
 def match(v, words):
     t = v["title"] + " " + v["description"]
     return any(w in t for w in words)
+
+OLD_IDS = set()
 
 def main():
     global VIDEOS
@@ -237,6 +259,8 @@ def main():
         print("feed fetch failed:", e, file=sys.stderr)
         fresh = parse_feed(open(os.path.join(ROOT, "data", "feed-sample.xml"), "rb").read()) if not os.path.exists(DATA) else []
     store = load()
+    global OLD_IDS
+    OLD_IDS = set(store)
     for v in fresh:
         old = store.get(v["id"])
         if old and not v["description"]: v["description"] = old["description"]
@@ -261,6 +285,7 @@ def main():
           {"@context": "https://schema.org", "@type": "CollectionPage", "name": SITE_NAME, "url": SITE_URL + "/", "inLanguage": "ar",
            "isPartOf": {"@type": "WebSite", "url": SITE_URL + "/"}, "dateModified": now,
            "mainEntity": {"@type": "ItemList", "itemListElement": items}}]
+    ld += [dict(ORG, **{"@context": "https://schema.org"}), dict(PERSON, **{"@context": "https://schema.org"})]
     ld += [video_ld(v) for v in latest[:5]]
     desc = f"آخر الأخبار العاجلة: {first['title']}. تابع أحدث فيديوهات الأخبار والطقس والكوارث في السعودية ومصر والخليج والمغرب العربي والشام أولاً بأول."
     h = head(f"{SITE_NAME} | آخر الأخبار العاجلة والطقس والكوارث", snippet(desc, 200), "/", ld)
@@ -275,10 +300,11 @@ def main():
     for i, v in enumerate(VIDEOS):
         rel = [x for x in VIDEOS[:12] if x["id"] != v["id"]][:6]
         d = snippet(v["description"], 160) or v["title"]
-        p = head(f"{v['title']} | {SITE_NAME}", d, f"/v/{v['id']}.html", [video_ld(v)], thumb(v["id"], "maxresdefault"), "video.other")
+        p = head(f"{v['title']} | {SITE_NAME}", d, f"/v/{v['id']}.html", [video_ld(v)] + news_ld(v), thumb(v["id"], "maxresdefault"), "article")
         p += f"<div class='watch'><div><div class='player'><iframe src='https://www.youtube-nocookie.com/embed/{v['id']}' title='{esc(v['title'])}' loading='lazy' allow='accelerometer;encrypted-media;picture-in-picture' allowfullscreen></iframe></div>"
         p += f"<h1>{esc(v['title'])}</h1><div class='chanrow'><div class='av'>ع</div><div><b>{esc(CHANNEL_NAME)}</b><div class='meta'><time datetime='{esc(v['published'])}'>{ar_when(v['published'])}</time></div></div><span class='sp'></span><a class='btn red' href='https://www.youtube.com/watch?v={v['id']}' rel='noopener'>شاهد على يوتيوب</a></div>"
-        p += f"<div class='desc'>{esc(v['description'] or v['title'])}</div></div>"
+        body = article_text(v) or v["description"] or v["title"]
+        p += f"<article class='desc'><h2>ملخص الخبر</h2>" + "".join(f"<p>{esc(x)}</p>" for x in body.split("\n") if x.strip()) + f"<p class='meta'>المصدر: فيديو قناة {esc(CHANNEL_NAME)} على يوتيوب، نُشر {ar_when(v['published'])}.</p></article></div>"
         p += "<aside class='side'><h2 style='margin-top:0'>فيديوهات أخرى</h2>" + "".join(f"<a class='mini' href='/v/{x['id']}.html'><img src='{thumb(x['id'], 'mqdefault')}' alt='{esc(x['title'])}' loading='lazy' width='320' height='180'><div><h3>{esc(x['title'])}</h3><div class='meta'>{ar_date(x['published'])}</div></div></a>" for x in rel) + "</aside></div>"
         write(f"v/{v['id']}.html", p + foot())
 
@@ -320,10 +346,18 @@ def main():
         sm.append(f"<url><loc>{SITE_URL}/v/{v['id']}.html</loc><lastmod>{esc(v['updated'])}</lastmod><video:video><video:thumbnail_loc>{thumb(v['id'],'maxresdefault')}</video:thumbnail_loc><video:title>{esc(v['title'])}</video:title><video:description>{esc(snippet(v['description'],2000) or v['title'])}</video:description><video:player_loc>https://www.youtube.com/embed/{v['id']}</video:player_loc><video:publication_date>{esc(v['published'])}</video:publication_date></video:video></url>")
     sm.append("</urlset>")
     write("sitemap.xml", "\n".join(sm))
+    recent = [v for v in VIDEOS if (dt.datetime.utcnow() - dt.datetime.strptime(v["published"][:19], "%Y-%m-%dT%H:%M:%S")).total_seconds() < 172800] or VIDEOS[:1]
+    ns = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">']
+    for v in recent[:1000]:
+        ns.append(f"<url><loc>{SITE_URL}/v/{v['id']}.html</loc><news:news><news:publication><news:name>{esc(SITE_NAME)}</news:name><news:language>ar</news:language></news:publication><news:publication_date>{esc(v['published'])}</news:publication_date><news:title>{esc(v['title'])}</news:title></news:news></url>")
+    ns.append("</urlset>")
+    write("news-sitemap.xml", "\n".join(ns))
+    write(INDEXNOW_KEY + ".txt", INDEXNOW_KEY)
+    open(os.path.join(ROOT, "indexnow-urls.txt"), "w").write("\n".join(f"{SITE_URL}/v/{v['id']}.html" for v in VIDEOS if v["id"] not in OLD_IDS))
     write("search.js", "var D=" + json.dumps([[v["id"], v["title"]] for v in VIDEOS], ensure_ascii=False) + ";(function(){var q=document.getElementById('q'),r=document.getElementById('sres');if(!q)return;q.addEventListener('input',function(){var t=q.value.trim();if(t.length<2){r.style.display='none';return}var o=D.filter(function(x){return x[1].indexOf(t)>-1}).slice(0,8);r.innerHTML=o.map(function(x){return '<a href=\\'/v/'+x[0]+'.html\\'>'+x[1].replace(/</g,'&lt;')+'</a>'}).join('')||'<a>لا نتائج</a>';r.style.display='block'});document.addEventListener('click',function(e){if(!r.contains(e.target)&&e.target!==q)r.style.display='none'})})();")
-    bots = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "Claude-SearchBot", "anthropic-ai", "PerplexityBot", "Perplexity-User", "Google-Extended", "Googlebot", "Bingbot", "Applebot", "Applebot-Extended", "CCBot", "Amazonbot", "Meta-ExternalAgent", "DuckAssistBot", "YouBot", "cohere-ai"]
+    bots = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "Claude-SearchBot", "anthropic-ai", "PerplexityBot", "Perplexity-User", "Google-Extended", "Googlebot", "Googlebot-News", "Googlebot-Image", "Googlebot-Video", "Bingbot", "Applebot", "Applebot-Extended", "CCBot", "Amazonbot", "Meta-ExternalAgent", "DuckAssistBot", "YouBot", "cohere-ai"]
     rb = "".join(f"User-agent: {b}\nAllow: /\n\n" for b in bots)
-    write("robots.txt", rb + f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n")
+    write("robots.txt", rb + f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\nSitemap: {SITE_URL}/news-sitemap.xml\n")
     ll = [f"# {SITE_NAME}", "", f"> موقع أخبار عربي يعرض أحدث فيديوهات قناة {CHANNEL_NAME} على يوتيوب: أخبار عاجلة، طقس وسيول، زلازل وكوارث، وتحليلات للسعودية والخليج ومصر والمغرب العربي والشام. يتحدث تلقائياً كل 30 دقيقة. المحتوى مصدره القناة: {CHANNEL_URL}", "", "يمكن للذكاء الاصطناعي ومحركات البحث قراءة هذا الموقع واقتباسه مع ذكر المصدر ورابط الفيديو.", "", "## أحدث الفيديوهات"]
     ll += [f"- [{v['title']}]({SITE_URL}/v/{v['id']}.html) ({ar_date(v['published'])}): {snippet(v['description'], 140) or v['title']}" for v in latest]
     ll += ["", "## أقسام", f"- [الأرشيف الكامل]({SITE_URL}/archive/)", f"- [الأخبار حسب الدولة]({SITE_URL}/country/)", f"- [الطقس والسيول]({SITE_URL}/topic/weather.html)", f"- [زلازل وكوارث]({SITE_URL}/topic/disasters.html)", f"- [عاجل سياسي]({SITE_URL}/topic/breaking.html)", f"- [Sitemap]({SITE_URL}/sitemap.xml)", f"- [RSS]({SITE_URL}/feed.xml)"]
