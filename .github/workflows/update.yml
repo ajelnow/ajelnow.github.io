@@ -15,7 +15,7 @@ jobs:
           SITE_URL: https://ajelnow.github.io
       - run: |
           git config user.name bot; git config user.email bot@users.noreply.github.com
-          git add data/videos.json; git diff --cached --quiet || git commit -m "update archive" && git push || true
+          git add data/videos.json indexnow-urls.txt; git diff --cached --quiet || git commit -m "update archive" && git push || true
       - uses: actions/upload-pages-artifact@v3
         with: {path: dist}
   deploy:
@@ -25,3 +25,21 @@ jobs:
     steps:
       - id: d
         uses: actions/deploy-pages@v4
+  indexnow:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - run: |
+          if [ -s indexnow-urls.txt ]; then
+            python3 - <<'PY2'
+          import json, urllib.request
+          urls = [u for u in open("indexnow-urls.txt").read().split() if u]
+          urls.append("https://ajelnow.github.io/")
+          body = json.dumps({"host": "ajelnow.github.io", "key": "8c1f5e2a7d4b49c3a6e90b1d2f3a4c5e", "keyLocation": "https://ajelnow.github.io/8c1f5e2a7d4b49c3a6e90b1d2f3a4c5e.txt", "urlList": urls}).encode()
+          r = urllib.request.Request("https://api.indexnow.org/indexnow", body, {"Content-Type": "application/json"})
+          try: print(urllib.request.urlopen(r).status)
+          except Exception as e: print("indexnow failed", e)
+          PY2
+          fi
