@@ -231,9 +231,16 @@ PERSON = {"@type": "Person", "name": "فادي فكري", "url": CHANNEL_URL}
 INDEXNOW_KEY = "8c1f5e2a7d4b49c3a6e90b1d2f3a4c5e"
 
 def article_text(v):
-    p = os.path.join(ROOT, "data", "articles.json")
-    if not os.path.exists(p): return ""
-    return "\n".join(json.load(open(p, encoding="utf-8")).get(v["id"], []))
+    global ARTS
+    if ARTS is None:
+        ARTS = {}
+        import glob
+        for f in sorted(glob.glob(os.path.join(ROOT, "data", "articles-*.json"))):
+            try: ARTS.update(json.load(open(f, encoding="utf-8")))
+            except Exception as e: print("articles skip", f, e, file=sys.stderr)
+    return "\n".join(ARTS.get(v["id"], []))
+
+ARTS = None
 
 def news_ld(v):
     u = f"{SITE_URL}/v/{v['id']}.html"
