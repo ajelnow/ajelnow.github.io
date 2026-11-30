@@ -231,16 +231,16 @@ PERSON = {"@type": "Person", "name": "فادي فكري", "url": CHANNEL_URL}
 INDEXNOW_KEY = "8c1f5e2a7d4b49c3a6e90b1d2f3a4c5e"
 
 def article_text(v):
-    p = os.path.join(ROOT, "data", "articles", v["id"] + ".txt")
-    if os.path.exists(p): return open(p, encoding="utf-8").read().strip()
-    return ""
+    p = os.path.join(ROOT, "data", "articles.json")
+    if not os.path.exists(p): return ""
+    return "\n".join(json.load(open(p, encoding="utf-8")).get(v["id"], []))
 
 def news_ld(v):
     u = f"{SITE_URL}/v/{v['id']}.html"
     return [{"@context": "https://schema.org", "@type": "NewsArticle", "headline": v["title"][:110], "description": snippet(v["description"], 300) or v["title"],
              "image": [thumb(v["id"], "maxresdefault")], "datePublished": v["published"], "dateModified": v.get("updated") or v["published"],
              "author": PERSON, "publisher": ORG, "inLanguage": "ar", "mainEntityOfPage": u, "url": u,
-             "articleBody": (article_text(v) or v["description"] or v["title"])[:5000]},
+             "articleBody": ((v["description"] or v["title"]) + " " + article_text(v))[:5000]},
             {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
              {"@type": "ListItem", "position": 1, "name": SITE_NAME, "item": SITE_URL + "/"},
              {"@type": "ListItem", "position": 2, "name": "الأرشيف", "item": SITE_URL + "/archive/"},
@@ -304,8 +304,10 @@ def main():
         p = head(f"{v['title']} | {SITE_NAME}", d, f"/v/{v['id']}.html", [video_ld(v)] + news_ld(v), thumb(v["id"], "maxresdefault"), "article")
         p += f"<div class='watch'><div><div class='player'><iframe src='https://www.youtube-nocookie.com/embed/{v['id']}' title='{esc(v['title'])}' loading='lazy' allow='accelerometer;encrypted-media;picture-in-picture' allowfullscreen></iframe></div>"
         p += f"<h1>{esc(v['title'])}</h1><div class='chanrow'><div class='av'>ع</div><div><b>{esc(CHANNEL_NAME)}</b><div class='meta'><time datetime='{esc(v['published'])}'>{ar_when(v['published'])}</time></div></div><span class='sp'></span><a class='btn red' href='https://www.youtube.com/watch?v={v['id']}' rel='noopener'>شاهد على يوتيوب</a></div>"
-        body = article_text(v) or v["description"] or v["title"]
-        p += f"<article class='desc'><h2>ملخص الخبر</h2>" + "".join(f"<p>{esc(x)}</p>" for x in body.split("\n") if x.strip()) + f"<p class='meta'>المصدر: فيديو قناة {esc(CHANNEL_NAME)} على يوتيوب، نُشر {ar_when(v['published'])}.</p></article></div>"
+        tr = article_text(v)
+        p += f"<article class='desc'><h2>ملخص الخبر</h2>" + "".join(f"<p>{esc(x)}</p>" for x in (v["description"] or v["title"]).split("\n") if x.strip())
+        if tr: p += "<h2>نص الفيديو</h2><p class='meta'>تفريغ آلي لما قيل في الفيديو من ترجمة يوتيوب التلقائية، وقد يحتوي على أخطاء إملائية.</p>" + "".join(f"<p>{esc(x)}</p>" for x in tr.split("\n"))
+        p += f"<p class='meta'>المصدر: فيديو قناة {esc(CHANNEL_NAME)} على يوتيوب، نُشر {ar_when(v['published'])}.</p></article></div>"
         p += "<aside class='side'><h2 style='margin-top:0'>فيديوهات أخرى</h2>" + "".join(f"<a class='mini' href='/v/{x['id']}.html'><img src='{thumb(x['id'], 'mqdefault')}' alt='{esc(x['title'])}' loading='lazy' width='320' height='180'><div><h3>{esc(x['title'])}</h3><div class='meta'>{ar_date(x['published'])}</div></div></a>" for x in rel) + "</aside></div>"
         write(f"v/{v['id']}.html", p + foot())
 
