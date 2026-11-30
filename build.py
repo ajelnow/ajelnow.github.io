@@ -155,6 +155,7 @@ h1{font-size:22px;font-weight:900;margin:20px 0 6px}h2{font-size:19px;margin:26p
 .desc{background:var(--p2);border-radius:14px;padding:14px 16px;margin-top:12px;white-space:pre-wrap;font-size:14.5px;line-height:1.8}
 .crumbs{color:var(--d);font-size:13px;margin-top:14px}
 footer{border-top:1px solid var(--l);margin-top:44px;padding:22px 0 34px;color:var(--d);font-size:13px}
+html,body{max-width:100%;overflow-x:clip}.search{min-width:0}.search input{min-width:0;width:100%}header.top .wrap>*{min-width:0}img,iframe,video{max-width:100%}.desc,.watch h1{overflow-wrap:anywhere}
 @media(max-width:980px){.hero,.watch{grid-template-columns:1fr}.side .mini img{width:130px}}
 @media(max-width:600px){header.top .wrap{gap:10px}.search{min-width:0}.live{display:none}.brand .n{font-size:14px;max-width:150px;overflow:hidden;text-overflow:ellipsis}.hero .cap h2{font-size:17px}.wrap{padding:0 12px}.subbtn{display:none}.brand span.n{font-size:15px}.grid{grid-template-columns:1fr;gap:22px}.card .th{border-radius:0;margin-inline:-12px}}
 """
