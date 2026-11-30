@@ -83,7 +83,27 @@ def load():
     return {}
 
 def esc(s): return html.escape(s or "", quote=True)
+KW_PREFIX = re.compile(r"^اخبار العالم اليوم عاجل الان مباشر\s*[|:\-—]?\s*")
+def clean_text(s):
+    out, seen = [], set()
+    for ln in (s or "").replace("*", "").split("\n"):
+        ln = ln.strip()
+        if not ln: continue
+        if re.match(r"^(اخبار العالم اليوم عاجل الان مباشر\s*)?[—-]\s*تابع أحدث", ln): continue
+        if "زلزال اليوم وزلازل" in ln: continue
+        if re.match(r"^(في فيديو النهارده|في فيديو اليوم|نقدم لكم تغطية|تابع آخر الأخبار والتحليلات)", ln): break
+        ln = KW_PREFIX.sub("", ln).strip()
+        if not ln or re.fullmatch(r"(#\S+\s*)+", ln) or ln in seen: continue
+        if len(re.findall(r"[،,]", ln)) >= 7: continue
+        seen.add(ln); out.append(ln)
+    res, tot = [], 0
+    for ln in out:
+        if tot and tot + len(ln) > 800: break
+        res.append(ln); tot += len(ln)
+    return "\n".join(res)
+
 def snippet(s, n=160):
+    s = clean_text(s)
     s = re.sub(r"https?://\S+", "", s or ""); s = s.replace("*", ""); s = re.sub(r"^.{0,40}مباشر\s*[—-]\s*تابع أحدث.{0,120}?فكري\.?", "", s).strip(); s = re.sub(r"\s+", " ", s).strip()
     return s if len(s) <= n else s[:n].rsplit(" ", 1)[0] + "…"
 def thumb(vid, q="hqdefault"): return f"https://i.ytimg.com/vi/{vid}/{q}.jpg"
@@ -155,7 +175,7 @@ h1{font-size:22px;font-weight:900;margin:20px 0 6px}h2{font-size:19px;margin:26p
 .desc{background:var(--p2);border-radius:14px;padding:14px 16px;margin-top:12px;white-space:pre-wrap;font-size:14.5px;line-height:1.8}
 .crumbs{color:var(--d);font-size:13px;margin-top:14px}
 footer{border-top:1px solid var(--l);margin-top:44px;padding:22px 0 34px;color:var(--d);font-size:13px}
-html,body{max-width:100%;overflow-x:clip}.search{min-width:0}.search input{min-width:0;width:100%}header.top .wrap>*{min-width:0}img,iframe,video{max-width:100%}.desc,.watch h1{overflow-wrap:anywhere}
+details.tr{margin:14px 0;background:#1a1a1a;border-radius:12px;padding:10px 14px;color:var(--d)}details.tr summary{cursor:pointer;font-size:14px;font-weight:700}details.tr p{font-size:14px;line-height:1.9}html,body{max-width:100%;overflow-x:clip}.search{min-width:0}.search input{min-width:0;width:100%}header.top .wrap>*{min-width:0}img,iframe,video{max-width:100%}.desc,.watch h1{overflow-wrap:anywhere}
 @media(max-width:980px){.hero,.watch{grid-template-columns:1fr}.side .mini img{width:130px}}
 @media(max-width:600px){header.top .wrap{gap:10px}.search{min-width:0}.live{display:none}.brand .n{font-size:14px;max-width:150px;overflow:hidden;text-overflow:ellipsis}.hero .cap h2{font-size:17px}.wrap{padding:0 12px}.subbtn{display:none}.brand span.n{font-size:15px}.grid{grid-template-columns:1fr;gap:22px}.card .th{border-radius:0;margin-inline:-12px}}
 """
@@ -206,7 +226,7 @@ def head(title, desc, path, extra_ld=None, image=None, og_type="website", noinde
 def foot():
     return f"""</main>
 <script src="/search.js" defer></script>
-<footer><div class="wrap">{esc(SITE_NAME)} · الفيديوهات من قناة <a href="{CHANNEL_URL}" rel="noopener">{esc(CHANNEL_NAME)}</a> على يوتيوب. يتحدث الموقع تلقائياً.</div></footer>
+<footer><div class="wrap">{esc(SITE_NAME)} · الفيديوهات من قناة <a href="{CHANNEL_URL}" rel="noopener">{esc(CHANNEL_NAME)}</a> على يوتيوب. يتحدث الموقع تلقائياً.<br><a href="/about.html">عن الموقع</a> · <a href="/author/fady-fikry.html">الكاتب</a> · <a href="/editorial-policy.html">سياسة التحرير</a> · <a href="/corrections.html">التصحيحات</a> · <a href="/archive/">الأرشيف</a></div></footer>
 </body></html>
 """
 
@@ -247,7 +267,7 @@ def news_ld(v):
     return [{"@context": "https://schema.org", "@type": "NewsArticle", "headline": v["title"][:110], "description": snippet(v["description"], 300) or v["title"],
              "image": [thumb(v["id"], "maxresdefault")], "datePublished": v["published"], "dateModified": v.get("updated") or v["published"],
              "author": PERSON, "publisher": ORG, "inLanguage": "ar", "mainEntityOfPage": u, "url": u,
-             "articleBody": ((v["description"] or v["title"]) + " " + article_text(v))[:5000]},
+             "articleBody": ((clean_text(v["description"]) or v["title"]) + " " + article_text(v))[:5000]},
             {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
              {"@type": "ListItem", "position": 1, "name": SITE_NAME, "item": SITE_URL + "/"},
              {"@type": "ListItem", "position": 2, "name": "الأرشيف", "item": SITE_URL + "/archive/"},
@@ -312,9 +332,11 @@ def main():
         p += f"<div class='watch'><div><div class='player'><iframe src='https://www.youtube-nocookie.com/embed/{v['id']}' title='{esc(v['title'])}' loading='lazy' allow='accelerometer;encrypted-media;picture-in-picture' allowfullscreen></iframe></div>"
         p += f"<h1>{esc(v['title'])}</h1><div class='chanrow'><div class='av'>ع</div><div><b>{esc(CHANNEL_NAME)}</b><div class='meta'><time datetime='{esc(v['published'])}'>{ar_when(v['published'])}</time></div></div><span class='sp'></span><a class='btn red' href='https://www.youtube.com/watch?v={v['id']}' rel='noopener'>شاهد على يوتيوب</a></div>"
         tr = article_text(v)
-        p += f"<article class='desc'><h2>ملخص الخبر</h2>" + "".join(f"<p>{esc(x)}</p>" for x in (v["description"] or v["title"]).split("\n") if x.strip())
-        if tr: p += "<h2>نص الفيديو</h2><p class='meta'>تفريغ آلي لما قيل في الفيديو من ترجمة يوتيوب التلقائية، وقد يحتوي على أخطاء إملائية.</p>" + "".join(f"<p>{esc(x)}</p>" for x in tr.split("\n"))
-        p += f"<p class='meta'>المصدر: فيديو قناة {esc(CHANNEL_NAME)} على يوتيوب، نُشر {ar_when(v['published'])}.</p></article></div>"
+        summ = clean_text(v["description"]) or v["title"]
+        p += "<nav class='meta' aria-label='breadcrumb'><a href='/'>الرئيسية</a> › <a href='/archive/'>الأرشيف</a></nav>"
+        p += "<article class='desc'><h2>ملخص الخبر</h2>" + "".join(f"<p>{esc(x)}</p>" for x in summ.split("\n"))
+        if tr: p += "<details class='tr'><summary>نص الفيديو (تفريغ آلي من ترجمة يوتيوب، قد يحتوي على أخطاء في الأرقام والأسماء، ويُرجع إلى الفيديو للتأكد)</summary>" + "".join(f"<p>{esc(x)}</p>" for x in tr.split("\n")) + "</details>"
+        p += f"<h2>المصادر</h2><ul><li><a href='https://www.youtube.com/watch?v={v['id']}' rel='noopener'>الفيديو الأصلي على يوتيوب</a></li><li><a href='{CHANNEL_URL}' rel='noopener'>قناة {esc(CHANNEL_NAME)}</a></li></ul><p class='meta'>نُشر {ar_when(v['published'])}. <a href='/about.html'>عن الموقع</a> · <a href='/editorial-policy.html'>سياسة التحرير</a> · <a href='/corrections.html'>التصحيحات</a></p></article></div>"
         p += "<aside class='side'><h2 style='margin-top:0'>فيديوهات أخرى</h2>" + "".join(f"<a class='mini' href='/v/{x['id']}.html'><img src='{thumb(x['id'], 'mqdefault')}' alt='{esc(x['title'])}' loading='lazy' width='320' height='180'><div><h3>{esc(x['title'])}</h3><div class='meta'>{ar_date(x['published'])}</div></div></a>" for x in rel) + "</aside></div>"
         write(f"v/{v['id']}.html", p + foot())
 
@@ -348,7 +370,7 @@ def main():
         write(f"topic/{s}.html", t + foot())
 
     # sitemap with video extension
-    urls = [("/", now, None)] + [("/archive/", now, None), ("/country/", now, None)]
+    urls = [("/about.html", now, None), ("/author/fady-fikry.html", now, None), ("/editorial-policy.html", now, None), ("/corrections.html", now, None)] + [("/", now, None)] + [("/archive/", now, None), ("/country/", now, None)]
     urls += [(f"/country/{s}.html", now, None) for _, s in cdone] + [(f"/topic/{s}.html", now, None) for s in tdone]
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">']
     for p, lm, _ in urls: sm.append(f"<url><loc>{SITE_URL}{p}</loc><lastmod>{lm}</lastmod></url>")
@@ -361,6 +383,17 @@ def main():
     for v in recent[:1000]:
         ns.append(f"<url><loc>{SITE_URL}/v/{v['id']}.html</loc><news:news><news:publication><news:name>{esc(SITE_NAME)}</news:name><news:language>ar</news:language></news:publication><news:publication_date>{esc(v['published'])}</news:publication_date><news:title>{esc(v['title'])}</news:title></news:news></url>")
     ns.append("</urlset>")
+    def page(path, title, body, ld=None):
+        write(path, head(f"{title} | {SITE_NAME}", snippet(body.replace("<", " "), 160), "/" + path, ld or []) + f"<div class='desc' style='max-width:820px;margin:24px auto'><h1>{esc(title)}</h1>{body}</div>" + foot())
+    page("about.html", "عن الموقع", f"<p>{esc(SITE_NAME)} موقع يعرض أحدث فيديوهات قناة <a href='{CHANNEL_URL}' rel='noopener'>{esc(CHANNEL_NAME)}</a> على يوتيوب مع أرشيف لما سبق، وكل فيديو في صفحة مستقلة تحتوي على ملخص ونص مكتوب مصدره الفيديو نفسه.</p><p>يتحدث الموقع تلقائياً كل نصف ساعة من القناة. المحتوى هو محتوى الفيديوهات كما نشرتها القناة.</p><p><a href='/author/fady-fikry.html'>صفحة الكاتب</a> · <a href='/editorial-policy.html'>سياسة التحرير</a> · <a href='/corrections.html'>التصحيحات</a></p>", [{"@context": "https://schema.org", "@type": "AboutPage", "name": "عن الموقع", "url": SITE_URL + "/about.html", "about": ORG}])
+    page("author/fady-fikry.html", "فادي فكري", f"<p>فادي فكري صاحب قناة <a href='{CHANNEL_URL}' rel='noopener'>{esc(CHANNEL_NAME)}</a> على يوتيوب، وهي مصدر الفيديوهات المعروضة في هذا الموقع.</p><p>جميع الفيديوهات: <a href='/archive/'>الأرشيف</a>.</p>", [{"@context": "https://schema.org", "@type": "ProfilePage", "mainEntity": dict(PERSON, **{"url": SITE_URL + "/author/fady-fikry.html", "sameAs": [CHANNEL_URL]})}])
+    page("editorial-policy.html", "سياسة التحرير", "<p>المصدر الأساسي لكل صفحة هو الفيديو المنشور على القناة، ويوجد رابطه في قسم المصادر أسفل كل صفحة.</p><p>النص المكتوب المعروض تحت عنوان نص الفيديو هو تفريغ آلي من ترجمة يوتيوب التلقائية ولم يُراجع يدوياً، ولذلك قد يحتوي على أخطاء في الكلمات والأرقام والأسماء. المرجع هو الفيديو.</p><p>ملخص الخبر مأخوذ من وصف الفيديو على يوتيوب.</p><p>الأخبار الواردة تعكس ما قيل في الفيديو وقت نشره وقد تتغير التطورات بعد ذلك.</p>")
+    page("corrections.html", "التصحيحات", f"<p>إذا لاحظت خطأ في ملخص أو نص أي صفحة، يمكنك إبلاغنا عبر <a href='{CHANNEL_URL}' rel='noopener'>قناة {esc(CHANNEL_NAME)}</a> على يوتيوب بالتعليق على الفيديو المعني.</p><p>سيُسجَّل هنا أي تصحيح يُعتمد مع تاريخه.</p><p>لا توجد تصحيحات مسجلة حتى الآن.</p>")
+    vs = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">']
+    for v in VIDEOS:
+        vs.append(f"<url><loc>{SITE_URL}/v/{v['id']}.html</loc><video:video><video:thumbnail_loc>{thumb(v['id'],'maxresdefault')}</video:thumbnail_loc><video:title>{esc(v['title'])}</video:title><video:description>{esc(snippet(v['description'],2000) or v['title'])}</video:description><video:content_loc>https://www.youtube.com/watch?v={v['id']}</video:content_loc><video:player_loc>https://www.youtube.com/embed/{v['id']}</video:player_loc><video:publication_date>{esc(v['published'])}</video:publication_date></video:video></url>")
+    vs.append("</urlset>")
+    write("video-sitemap.xml", "\n".join(vs))
     write("news-sitemap.xml", "\n".join(ns))
     write(INDEXNOW_KEY + ".txt", INDEXNOW_KEY)
     write("googleb81b6abc967919ee.html", "google-site-verification: googleb81b6abc967919ee.html")
@@ -368,7 +401,7 @@ def main():
     write("search.js", "var D=" + json.dumps([[v["id"], v["title"]] for v in VIDEOS], ensure_ascii=False) + ";(function(){var q=document.getElementById('q'),r=document.getElementById('sres');if(!q)return;q.addEventListener('input',function(){var t=q.value.trim();if(t.length<2){r.style.display='none';return}var o=D.filter(function(x){return x[1].indexOf(t)>-1}).slice(0,8);r.innerHTML=o.map(function(x){return '<a href=\\'/v/'+x[0]+'.html\\'>'+x[1].replace(/</g,'&lt;')+'</a>'}).join('')||'<a>لا نتائج</a>';r.style.display='block'});document.addEventListener('click',function(e){if(!r.contains(e.target)&&e.target!==q)r.style.display='none'})})();")
     bots = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "Claude-SearchBot", "anthropic-ai", "PerplexityBot", "Perplexity-User", "Google-Extended", "Googlebot", "Googlebot-News", "Googlebot-Image", "Googlebot-Video", "Bingbot", "Applebot", "Applebot-Extended", "CCBot", "Amazonbot", "Meta-ExternalAgent", "DuckAssistBot", "YouBot", "cohere-ai"]
     rb = "".join(f"User-agent: {b}\nAllow: /\n\n" for b in bots)
-    write("robots.txt", rb + f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\nSitemap: {SITE_URL}/news-sitemap.xml\n")
+    write("robots.txt", rb + f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\nSitemap: {SITE_URL}/news-sitemap.xml\nSitemap: {SITE_URL}/video-sitemap.xml\n")
     ll = [f"# {SITE_NAME}", "", f"> موقع أخبار عربي يعرض أحدث فيديوهات قناة {CHANNEL_NAME} على يوتيوب: أخبار عاجلة، طقس وسيول، زلازل وكوارث، وتحليلات للسعودية والخليج ومصر والمغرب العربي والشام. يتحدث تلقائياً كل 30 دقيقة. المحتوى مصدره القناة: {CHANNEL_URL}", "", "يمكن للذكاء الاصطناعي ومحركات البحث قراءة هذا الموقع واقتباسه مع ذكر المصدر ورابط الفيديو.", "", "## أحدث الفيديوهات"]
     ll += [f"- [{v['title']}]({SITE_URL}/v/{v['id']}.html) ({ar_date(v['published'])}): {snippet(v['description'], 140) or v['title']}" for v in latest]
     ll += ["", "## أقسام", f"- [الأرشيف الكامل]({SITE_URL}/archive/)", f"- [الأخبار حسب الدولة]({SITE_URL}/country/)", f"- [الطقس والسيول]({SITE_URL}/topic/weather.html)", f"- [زلازل وكوارث]({SITE_URL}/topic/disasters.html)", f"- [عاجل سياسي]({SITE_URL}/topic/breaking.html)", f"- [Sitemap]({SITE_URL}/sitemap.xml)", f"- [RSS]({SITE_URL}/feed.xml)"]
