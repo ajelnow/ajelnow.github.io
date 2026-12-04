@@ -1,0 +1,82 @@
+name: transcripts
+on:
+  schedule: [{cron: "17 * * * *"}]
+  workflow_dispatch:
+permissions: {contents: write}
+concurrency: {group: transcripts, cancel-in-progress: true}
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch missing Arabic transcripts
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, re, shutil, subprocess, tempfile
+          data = os.path.join(os.getcwd(), "data")
+          out = os.path.join(data, "articles-auto.json")
+          done = set()
+          for f in glob.glob(os.path.join(data, "articles-*.json")):
+              try:
+                  done.update(json.load(open(f, encoding="utf-8")).keys())
+              except Exception:
+                  pass
+          try:
+              vids = [v["id"] for v in json.load(open(os.path.join(data, "videos.json"), encoding="utf-8")) if v.get("id")]
+          except Exception:
+              vids = []
+          todo = [v for v in vids if v not in done][:6]
+          print("missing:", todo)
+          if todo:
+              if not shutil.which("yt-dlp"):
+                  subprocess.run(["pip", "install", "--quiet", "yt-dlp"], check=False)
+              store = {}
+              if os.path.exists(out):
+                  try:
+                      store = json.load(open(out, encoding="utf-8"))
+                  except Exception:
+                      store = {}
+              with tempfile.TemporaryDirectory() as tmp:
+                  for vid in todo:
+                      try:
+                          base = os.path.join(tmp, vid)
+                          subprocess.run(["yt-dlp", "--skip-download", "--write-auto-subs", "--sub-langs", "ar-orig,ar", "--sub-format", "json3", "-o", base, "https://www.youtube.com/watch?v=" + vid], check=True, capture_output=True, timeout=240)
+                          path = next((p for p in (base + ".ar-orig.json3", base + ".ar.json3") if os.path.exists(p)), None)
+                          if not path:
+                              print("no captions yet", vid)
+                              continue
+                          doc = json.load(open(path, encoding="utf-8"))
+                          lines = []
+                          for e in doc.get("events", []):
+                              t = "".join(s.get("utf8", "") for s in e.get("segs", [])).replace("\n", " ").strip()
+                              if t and not t.startswith("["):
+                                  lines.append(t)
+                          text = re.sub(r"\s+", " ", " ".join(lines)).strip()
+                          text = re.sub(r"\s*>>\s*", " ", text).strip()
+                          paras, cur = [], ""
+                          for w in text.split(" "):
+                              if not w:
+                                  continue
+                              if len(cur) + len(w) + 1 > 800:
+                                  paras.append(cur)
+                                  cur = w
+                              else:
+                                  cur = (cur + " " + w).strip()
+                          if cur:
+                              paras.append(cur)
+                          if paras:
+                              store[vid] = paras
+                              print("ok", vid, len(paras))
+                      except Exception as exc:
+                          print("skip", vid, str(exc)[:150])
+              if store:
+                  json.dump(store, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+                  print("wrote", out, len(store))
+          PY
+      - name: commit transcripts
+        run: |
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add -A data
+          git diff --cached --quiet || (git commit -m "auto transcripts" && git push)
