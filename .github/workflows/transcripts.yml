@@ -1,11 +1,12 @@
 name: transcripts
-# Watchdog only. YouTube's caption endpoints answer GitHub runners with
+# Watchdog only. Runs weekly on purpose: transcripts cannot be supplied from
+# CI, so a daily red would carry no information. YouTube's caption endpoints answer GitHub runners with
 # "Sign in to confirm you're not a bot", so this job cannot fetch transcripts
 # itself. Transcripts are read through a real browser session out of band and
 # committed to data/articles-auto-*.json, which build.py merges and renders on
 # each video page. This job fails loudly if that stops happening.
 on:
-  schedule: [{cron: "23 6 * * *"}]
+  schedule: [{cron: "23 6 * * 1"}]
   workflow_dispatch:
 permissions: {contents: read}
 concurrency: {group: transcripts, cancel-in-progress: true}
