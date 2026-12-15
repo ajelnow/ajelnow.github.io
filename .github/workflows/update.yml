@@ -25,21 +25,7 @@ jobs:
     steps:
       - id: d
         uses: actions/deploy-pages@v4
-  indexnow:
-    needs: deploy
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: {ref: main}
-      - run: |
-          if [ -s indexnow-urls.txt ]; then
-            python3 - <<'PY2'
-          import json, urllib.request
-          urls = [u for u in open("indexnow-urls.txt").read().split() if u]
-          urls.append("https://ajelnow.github.io/")
-          body = json.dumps({"host": "ajelnow.github.io", "key": "8c1f5e2a7d4b49c3a6e90b1d2f3a4c5e", "keyLocation": "https://ajelnow.github.io/8c1f5e2a7d4b49c3a6e90b1d2f3a4c5e.txt", "urlList": urls}).encode()
-          r = urllib.request.Request("https://api.indexnow.org/indexnow", body, {"Content-Type": "application/json"})
-          try: print(urllib.request.urlopen(r).status)
-          except Exception as e: print("indexnow failed", e)
-          PY2
-          fi
+  # IndexNow submission is switched off. It posts the site's URLs to
+  # api.indexnow.org, which forwards them to Bing, Yandex and others. Nothing
+  # about the owner's content goes to an outside service without his explicit
+  # prior consent, so this job stays out until he asks for it back.
