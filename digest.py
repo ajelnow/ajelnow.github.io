@@ -192,7 +192,7 @@ def week_page(key, entries, by_day):
     all_sentences = []
     for day, sentences in entries:
         wd = AR_WEEKDAYS[datetime.date.fromisoformat(day).weekday()]
-        body.append("<h2 style='font-size:19px;margin:22px 0 4px'>%s %s</h2>" % (wd, day))
+        body.append("<h2 style='font-size:19px;margin:22px 0 4px'>%s %s</h2>" % (wd, ar_date(datetime.date.fromisoformat(day))))
         for s in sentences:
             body.append("<p class='lead'>%s</p>" % esc(s))
             all_sentences.append(s)
